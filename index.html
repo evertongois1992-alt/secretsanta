@@ -1,232 +1,30 @@
 <!doctype html>
-<html>
-
-    <head>
-        <meta charset="utf-8" />
-        <title>Gerador de Amigo Secreto</title>
-
-        <script src="vendors/Lodash-3.10.1.js"></script>
-        <script src="vendors/Cryptojs.aes-3.1.2.js"></script>
-
-        <script src="./AmigoSecreto.js"></script>
-
-        <link rel="icon" type="image/png" href="favicon.png">
-        <link rel="stylesheet" href="styles.css">
-    </head>
-
-    <body>
-
-        <div class="main">
-
-            <div class="part" style="overflow-y: auto">
-                <div class="instructions">
-                    <h1>Gerador de Amigo Secreto</h1>
-                    <p>Uma ferramenta <a href="https://github.com/dmodena/secretsanta" target="_blank">open-source</a> para ajudar a gerar os pares de amigos secretos. Uma página estática, e só.</p>
-                    <p>Preencha o nome dos participantes, um em cada linha. Ao terminar, clique em "Gerar Pares", e envie os links para os
-                        participantes (por email, mensagem, como preferir) e seus amigos secretos serão revelados apenas para eles assim que
-                        clicarem em seus links.</p>
-                    <h2>De onde vem essa ferramenta?</h2>
-                    <p>Este site é baseado no trabalho de <a href="https://github.com/arcanis/secretsanta" target="_blank">arcanis</a>. Todo o sistema de sorteio foi modificado, e a página traduzida
-                        para o português por Douglas Modena.</p>
-                </div>
-            </div>
-
-            <form id="form" class="part">
-                <textarea id="input" class="input" autofocus></textarea>
-                <button type="submit" class="generate">Gerar Pares</button>
-                <div id="result" class="result none"></div>
-            </form>
-
-        </div>
-
-        <script id="input-placeholder" type="text/placeholder">
-            # Adicione um participante por linha
-            Fulano
-            Beltrano
-            Ciclano
-
-            # Ao final, basta clicar em "Gerar Pares", e o sorteio será feito
-        </script>
-
-    </body>
-
-    <script>
-        function isAmazonEnabled() {
-            const checkBox = document.getElementById('amazon');
-            return checkBox ? checkBox.checked : false;
-        }
-
-        function persist() {
-            if (!window.localStorage)
-                return;
-
-            var amazon = isAmazonEnabled();
-            var content = document.getElementById('input').value;
-
-            window.localStorage.setItem('amazon', amazon);
-            window.localStorage.setItem('input', content);
-        }
-
-        function restore() {
-            if (!window.localStorage)
-                return;
-
-            var amazon = window.localStorage.getItem('amazon');
-            var content = window.localStorage.getItem('input');
-
-            if (typeof amazon === 'undefined')
-                amazon = true;
-
-            if (typeof content === 'undefined')
-                content = '';
-
-            if (document.getElementById('amazon'))
-                document.getElementById('amazon').checked = amazon;
-
-            document.getElementById('input').value = content;
-        }
-
-        function reset() {
-            var result = document.getElementById('result');
-
-            result.classList.add('none');
-            result.classList.remove('error');
-        }
-
-        function error(text) {
-            var result = document.getElementById('result');
-
-            result.classList.remove('none');
-            result.classList.add('error');
-
-            result.innerText = text;
-        }
-
-        function success(pairings) {
-            var result = document.getElementById('result');
-
-            result.classList.remove('none');
-            result.classList.remove('error');
-
-            result.innerHTML = '';
-
-            var table = document.createElement('table');
-            table.className = 'result-table';
-            result.appendChild(table);
-
-            var sortedPairs = pairings.sort((a, b) => a.name > b.name ? 1 : -1);
-            sortedPairs.forEach(pair => {
-                var prettyName = pair.name.replace(/\([^)]+\)/g, ' ').replace(/ +/g, ' ').trim();
-
-                var tr = document.createElement('tr');
-                tr.className = 'result-row';
-                table.appendChild(tr);
-
-                var tdName = document.createElement('td');
-                tdName.className = 'result-name';
-                tr.appendChild(tdName);
-
-                var tdLink = document.createElement('td');
-                tdLink.className = 'result-link';
-                tr.appendChild(tdLink);
-
-                var link = document.createElement('a');
-                tdLink.appendChild(link);
-
-                var key = String(_.random(0x0000, 0xFFFF));
-                var encryptedPairing = CryptoJS.AES.encrypt(pair.friend, key);
-
-                var pairingPath = window.location.pathname.replace(/[^/]+$/, '') + 'pairing.html';
-                var pairingQueryString = '?name=' + encodeURIComponent(prettyName) + '&key=' + encodeURIComponent(key) + '&pairing=' + encodeURIComponent(encryptedPairing);
-
-                if (isAmazonEnabled())
-                    pairingQueryString += '&extra=1';
-
-                tdName.innerText = pair.name;
-
-                link.addEventListener('click', protect);
-                link.setAttribute('data-name', pair.name);
-                link.href = window.location.protocol + '//' + window.location.host + pairingPath + pairingQueryString;
-                link.target = '_blank';
-                link.innerText = link.href;
-            });
-        }
-
-        function updateAmazon() {
-            var result = document.getElementById('result');
-            var links = result.getElementsByTagName('a');
-
-            for (var t = 0; t < links.length; ++t) {
-                var link = links[t];
-
-                if (isAmazonEnabled())
-                    link.href += '&extra=1';
-                else
-                    link.href = link.href.replace(/&extra=[01]/, '');
-
-                link.innerText = link.href;
-            }
-        }
-
-        function generate(e) {
-            e.preventDefault();
-            var content = document.getElementById('input').value;
-
-            // Convert carriage returns into line feeds
-            content = content.replace(/(\r\n|\r)/g, '\n');
-
-            // Merge adjacent blank characters into a single space
-            content = content.replace(/[ \t]+/g, ' ');
-
-            // Trim lines
-            content = content.replace(/^ | $/gm, '');
-
-            // Strip comments
-            content = content.replace(/^#.*$/gm, '');
-
-            // Strip empty lines
-            content = content.replace(/\n+/g, '\n');
-
-            // Remove leading/trailing newlines
-            content = content.replace(/^\n|\n$/g, '');
-
-            var lines = content.split(/\n/g);
-            if (lines.length === 0 || lines.length === 1 && lines[0].length === 0)
-                return reset();
-
-            var nameList = lines;
-            var amigoSecreto = new AmigoSecreto(nameList);
-            var resultado = amigoSecreto.generatePairs();
-            try {
-                return success(resultado);
-            } catch (err) {
-                console.error(err.stack)
-                return error(err.message);
-            }
-        }
-
-        function protect(e) {
-            var name = e.currentTarget.getAttribute('data-name');
-            var warningMessage =
-                `Ao clicar neste link, o amigo secreto de ${name} será revelado! Deseja mesmo fazer isso? Somente prossiga caso você realmente seja ${name}. Caso contrário, clique com o botão direito para copiar o link.`;
-
-            if (!confirm(warningMessage)) {
-                e.preventDefault();
-            }
-        }
-    </script>
-
-    <script>
-        document.getElementById('input').placeholder = document.getElementById('input-placeholder').innerHTML.trim().replace(/^[ \t]+/gm, '');
-        document.getElementById('input').addEventListener('change', persist);
-
-        if (document.getElementById('amazon')) {
-            document.getElementById('amazon').addEventListener('change', updateAmazon);
-            document.getElementById('amazon').addEventListener('change', persist);
-        }
-
-        document.getElementById('form').addEventListener('submit', generate);
-
-        restore();
-    </script>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0a0e13">
+<meta property="og:title" content="Amigo Secreto IBAN"><meta property="og:description" content="Celebre a comunhão e compartilhe a alegria de presentear.">
+<title>Amigo Secreto | IBAN</title><link rel="icon" href="iban-logo.png" type="image/png"><link rel="stylesheet" href="styles.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="./"><img src="iban-logo.png" alt="IBAN" width="52" height="52"><span>IBAN <small>CONFRATERNIZAÇÃO</small></span></a><span class="tag">NATAL 2026</span></header>
+<main>
+<section id="organizer">
+<div class="intro"><div class="eyebrow">COMUNHÃO · GENEROSIDADE · ALEGRIA</div><h1>Amigo <em>Secreto</em></h1><p>Um momento especial para celebrar nossa comunhão. Crie o sorteio e envie o link individual para cada participante.</p></div>
+<form id="form" class="panel">
+<h2>Organize o sorteio</h2>
+<label for="event">Nome do grupo ou evento <span>opcional</span></label><input id="event" maxlength="100" placeholder="Ex.: Confraternização da célula">
+<div class="fields"><div><label for="date">Data <span>opcional</span></label><input type="date" id="date"></div><div><label for="budget">Valor sugerido <span>opcional</span></label><input id="budget" maxlength="60" placeholder="Ex.: R$ 50,00"></div></div>
+<label for="names">Participantes <span id="count">0 nomes</span></label><textarea id="names" required maxlength="18000" rows="7" placeholder="Ana&#10;João&#10;Maria&#10;Pedro"></textarea><p class="hint">Escreva um nome por linha. Use nomes distintos.</p>
+<details><summary>Restrições de sorteio (opcional)</summary><label for="restrictions">Pessoas que não podem tirar uma à outra</label><textarea id="restrictions" rows="3" maxlength="18000" placeholder="Ana | João&#10;Maria | Pedro"></textarea><p class="hint">Um par por linha, separado por |. A restrição vale nos dois sentidos.</p></details>
+<button class="primary" id="generate" type="submit">Realizar sorteio</button>
+<p id="error" role="alert" class="error" hidden></p><p class="hint">Não é necessário cadastro. O sorteio acontece no seu navegador.</p>
+</form>
+<section id="results" class="panel" hidden><h2>Seu sorteio está pronto!</h2><p class="hint">Envie cada link somente à pessoa indicada. Não compartilhe a lista inteira no grupo. Os resultados não ficam gravados em um servidor.</p><div id="links"></div><button id="save" type="button" class="secondary">Salvar lista de links</button><p id="status" role="status" class="hint"></p></section>
+</section>
+<section id="recipient" class="panel reveal" hidden><div class="gift" aria-hidden="true">🎁</div><div class="eyebrow">UMA SURPRESA ESPECIAL</div><h1 id="greeting">Seu amigo secreto</h1><p id="eventInfo"></p><p id="revealInfo">Toque no botão quando estiver pronto para descobrir quem você tirou.</p><button id="reveal" type="button" class="primary">Revelar meu amigo secreto</button><div id="friendBox" hidden><p class="eyebrow">VOCÊ TIROU</p><h2 id="friendName"></h2><p>Que seja um momento de alegria, carinho e comunhão!</p></div><p id="revealError" role="alert" class="error" hidden></p><a class="back" href="./">Criar outro sorteio</a></section>
+</main>
+<footer>IBAN · Amigo Secreto <span>•</span> <a href="https://github.com/dmodena/secretsanta" rel="noopener noreferrer" target="_blank">Projeto original open source</a></footer>
+</body>
 </html>
