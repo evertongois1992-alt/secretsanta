@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0a0e13">
 <meta property="og:title" content="Amigo Secreto IBAN"><meta property="og:description" content="Celebre a comunhão e compartilhe a alegria de presentear.">
 <title>Amigo Secreto | IBAN</title><link rel="icon" href="iban-logo.png" type="image/png"><link rel="stylesheet" href="styles.css">
-<script defer src="app.js"></script>
+<script defer src="app.js?v=2"></script>
 </head>
 <body>
 <header class="top"><a class="brand" href="./"><img src="iban-logo.png" alt="IBAN" width="52" height="52"><span>IBAN <small>CONFRATERNIZAÇÃO</small></span></a><span class="tag">NATAL 2026</span></header>
@@ -19,11 +19,11 @@
 <label for="names">Participantes <span id="count">0 nomes</span></label><textarea id="names" required maxlength="18000" rows="7" placeholder="Ana&#10;João&#10;Maria&#10;Pedro"></textarea><p class="hint">Escreva um nome por linha. Use nomes distintos.</p>
 <details><summary>Restrições de sorteio (opcional)</summary><label for="restrictions">Pessoas que não podem tirar uma à outra</label><textarea id="restrictions" rows="3" maxlength="18000" placeholder="Ana | João&#10;Maria | Pedro"></textarea><p class="hint">Um par por linha, separado por |. A restrição vale nos dois sentidos.</p></details>
 <button class="primary" id="generate" type="submit">Realizar sorteio</button>
-<p id="error" role="alert" class="error" hidden></p><p class="hint">Não é necessário cadastro. O sorteio acontece no seu navegador.</p>
+<p id="error" role="alert" class="error" hidden></p><p class="hint">Não é necessário cadastro. Cada link permite revelar o resultado uma única vez.</p>
 </form>
-<section id="results" class="panel" hidden><h2>Seu sorteio está pronto!</h2><p class="hint">Envie cada link somente à pessoa indicada. Não compartilhe a lista inteira no grupo. Os resultados não ficam gravados em um servidor.</p><div id="links"></div><button id="save" type="button" class="secondary">Salvar lista de links</button><p id="status" role="status" class="hint"></p></section>
+<section id="results" class="panel" hidden><h2>Seu sorteio está pronto!</h2><p class="hint">Envie cada link somente à pessoa indicada. Não compartilhe a lista inteira no grupo. Cada link revela o resultado somente uma vez. Guarde a lista de links antes de fechar a página.</p><div id="links"></div><button id="save" type="button" class="secondary">Salvar lista de links</button><p id="status" role="status" class="hint"></p></section>
 </section>
-<section id="recipient" class="panel reveal" hidden><div class="gift" aria-hidden="true">🎁</div><div class="eyebrow">UMA SURPRESA ESPECIAL</div><h1 id="greeting">Seu amigo secreto</h1><p id="eventInfo"></p><p id="revealInfo">Toque no botão quando estiver pronto para descobrir quem você tirou.</p><button id="reveal" type="button" class="primary">Revelar meu amigo secreto</button><div id="friendBox" hidden><p class="eyebrow">VOCÊ TIROU</p><h2 id="friendName"></h2><p>Que seja um momento de alegria, carinho e comunhão!</p></div><p id="revealError" role="alert" class="error" hidden></p><a class="back" href="./">Criar outro sorteio</a></section>
+<section id="recipient" class="panel reveal" hidden><div class="gift" aria-hidden="true">🎁</div><div class="eyebrow">UMA SURPRESA ESPECIAL</div><h1 id="greeting">Seu amigo secreto</h1><p id="eventInfo"></p><p id="revealInfo">Toque no botão somente quando estiver pronto. O resultado será exibido uma única vez.</p><button id="reveal" type="button" class="primary" disabled>Revelar meu amigo secreto</button><div id="friendBox" hidden><p class="eyebrow">VOCÊ TIROU</p><h2 id="friendName"></h2><p>Memorize ou anote o nome agora. Ao sair, não será possível abrir o resultado novamente.</p></div><p id="revealError" role="alert" class="error" hidden></p><a class="back" href="./">Criar outro sorteio</a></section>
 </main>
 <footer>IBAN · Amigo Secreto</footer>
 </body>

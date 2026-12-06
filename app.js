@@ -1,13 +1,3 @@
-function draw(names, blocked, randomInt) {
-  const n=names.length;
-  const order=Array.from({length:n},(_,i)=>i);
-  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
-  const allowed=order.map(i=>shuffle(order.filter(j=>j!==i&&!blocked.has(i+":"+j))));
-  const matched=Array(n).fill(-1);
-  function visit(i,seen){for(const j of allowed[i]){if(seen.has(j))continue;seen.add(j);if(matched[j]===-1||visit(matched[j],seen)){matched[j]=i;return true}}return false}
-  for(const i of shuffle([...order]))if(!visit(i,new Set()))throw Error("Não existe sorteio possível com essas restrições. Revise as exclusões.");
-  const result=Array(n);matched.forEach((i,j)=>result[i]={name:names[i],friend:names[j]});return result;
-}
 "use strict";
 const $=id=>document.getElementById(id);
 const clean=s=>s.trim().replace(/\s+/g," ");
@@ -15,15 +5,7 @@ const normalize=s=>clean(s).normalize("NFKC").toLocaleLowerCase("pt-BR");
 const readNames=()=> $("names").value.split(/\r?\n/).map(clean).filter(Boolean);
 const showError=(id,e)=>{ $(id).textContent=e instanceof Error?e.message:String(e);$(id).hidden=false; };
 const hide=id=>{$(id).hidden=true};
-const b64=bytes=>{let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-const randomInt=max=>{const a=new Uint32Array(1),limit=Math.floor(4294967296/max)*max;do{crypto.getRandomValues(a)}while(a[0]>=limit);return a[0]%max};
-async function makeLink(payload){
-  const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
-  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
-  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(payload)));
-  const url=new URL("./",location.href);url.hash="revelar="+[b64(raw),b64(iv),b64(new Uint8Array(cipher))].join(".");return url.href;
-}
 async function openLink(token){
   if(token.length>20000)throw Error("Link inválido.");
   const parts=token.split(".");if(parts.length!==3)throw Error("Link inválido.");
@@ -37,7 +19,7 @@ function copy(text){
   const el=document.createElement("textarea");el.value=text;el.style.position="fixed";el.style.opacity="0";document.body.append(el);el.select();const ok=document.execCommand("copy");el.remove();return ok?Promise.resolve():Promise.reject(Error("Não foi possível copiar."));
 }
 let links=[];
-function message(item){return "Olá, "+item.name+"! 🎁 Seu link individual do Amigo Secreto IBAN está pronto. Abra somente o seu link: "+item.url}
+function message(item){return "Olá, "+item.name+"! 🎁 Seu link individual do Amigo Secreto IBAN está pronto. Revele apenas quando estiver preparado: só é possível revelar uma vez. "+item.url}
 function display(items){
   const container=$("links");container.replaceChildren();
   for(const item of items){
@@ -49,29 +31,19 @@ function display(items){
   }
   $("results").hidden=false;$("results").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function parseBlocked(names){
-  const map=new Map(names.map((n,i)=>[normalize(n),i])),blocked=new Set();
-  for(const line of $("restrictions").value.split(/\r?\n/).map(clean).filter(Boolean)){
-    const a=line.split("|").map(normalize);
-    if(a.length!==2||!map.has(a[0])||!map.has(a[1])||a[0]===a[1])throw Error("Restrição inválida: "+line+". Use dois nomes da lista, separados por |.");
-    const i=map.get(a[0]),j=map.get(a[1]);blocked.add(i+":"+j);blocked.add(j+":"+i);
-  }
-  return blocked;
-}
 $("names").addEventListener("input",()=>{$("count").textContent=readNames().length+" nomes"});
 $("form").addEventListener("submit",async e=>{
   e.preventDefault();hide("error");
-  if(links.length&&!confirm("Gerar um novo sorteio? Os links anteriores continuarão abrindo o resultado antigo. Compartilhe apenas os novos links."))return;
+  if(links.length&&!confirm("Gerar um novo sorteio? Os links anteriores não serão cancelados. Compartilhe apenas os novos links."))return;
   const button=$("generate");button.disabled=true;
   try{
-    if(!crypto.subtle)throw Error("Abra o site pelo endereço HTTPS publicado no GitHub Pages.");
     const names=readNames();
     if(names.length<2||names.length>200)throw Error("Informe entre 2 e 200 participantes.");
     if(names.some(n=>n.length>120))throw Error("Use nomes de até 120 caracteres.");
     if(new Set(names.map(normalize)).size!==names.length)throw Error("Há nomes repetidos. Diferencie os participantes antes de sortear.");
-    const pairs=draw(names,parseBlocked(names),randomInt);
     const event=clean($("event").value),date=$("date").value,budget=clean($("budget").value);
-    const next=await Promise.all(pairs.map(async p=>({name:p.name,url:await makeLink({...p,event,date,budget})})));
+    const data=await request("/api/draw",{names,event,date,budget,restrictions:$("restrictions").value});
+    const next=data.links.map(item=>{const url=new URL("./",location.href);url.hash="presente="+item.token;return {name:item.name,url:url.href}});
     links=next;$("status").textContent="";display(links);
   }catch(e){showError("error",e)}finally{button.disabled=false}
 });
@@ -79,14 +51,49 @@ $("save").addEventListener("click",()=>{
   const blob=new Blob([links.map(p=>p.name+"\n"+p.url).join("\n\n")],{type:"text/plain;charset=utf-8"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="amigo-secreto-iban-links.txt";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
+
+async function request(path,body){
+  const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify(body)});
+  let data;try{data=await response.json()}catch{throw Error("Serviço temporariamente indisponível. Tente novamente.")}
+  if(!response.ok){const e=Error(data.error||"Não foi possível concluir.");e.status=response.status;throw e;}return data;
+}
+function showDetails(data){
+  $("greeting").textContent="Olá, "+data.name+"!";
+  const date=typeof data.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(data.date)?data.date.split("-").reverse().join("/"):"";
+  $("eventInfo").textContent=[data.event,date,data.budget&&"Valor sugerido: "+data.budget].filter(Boolean).join(" • ");
+}
+function consumed(){
+  hide("reveal");hide("revealInfo");hide("friendBox");$("friendName").textContent="";
+  $("greeting").textContent="Presente já revelado!";$("eventInfo").textContent="";
+  document.querySelector(".gift").textContent="🔒";
+  showError("revealError","Este amigo secreto já foi revelado. Para preservar o sigilo do sorteio, não é possível visualizar o resultado novamente.");
+}
+function unavailable(e){hide("reveal");hide("revealInfo");showError("revealError",e.message||"Este link não é válido ou está incompleto.");}
 async function recipient(){
   hide("organizer");$("recipient").hidden=false;
+  const token=location.hash.slice("#presente=".length),button=$("reveal");
   try{
-    const data=await openLink(location.hash.slice("#revelar=".length));
-    $("greeting").textContent="Olá, "+data.name+"!";
-    const date=typeof data.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(data.date)?data.date.split("-").reverse().join("/"):"";
-    $("eventInfo").textContent=[data.event,date,data.budget&&"Valor sugerido: "+data.budget].filter(Boolean).join(" • ");
-    $("reveal").addEventListener("click",()=>{$("friendName").textContent=data.friend;hide("reveal");hide("revealInfo");$("friendBox").hidden=false});
-  }catch{hide("reveal");hide("revealInfo");showError("revealError","Este link não é válido ou está incompleto. Peça ao organizador para enviá-lo novamente.")}
+    const data=await request("/api/link",{token,action:"status"});showDetails(data);button.disabled=false;
+  }catch(e){if(e.status===410)consumed();else unavailable(e);return}
+  button.addEventListener("click",async()=>{
+    if(!confirm("Você só poderá revelar uma vez. Está pronto para ver o nome e anotá-lo?"))return;
+    button.disabled=true;hide("revealError");
+    try{
+      const data=await request("/api/link",{token,action:"reveal"});
+      $("friendName").textContent=data.friend;hide("reveal");hide("revealInfo");$("friendBox").hidden=false;
+    }catch(e){if(e.status===410)consumed();else if(e.status===404)unavailable(e);else{showError("revealError",e.message);button.disabled=false;}}
+  });
+  window.addEventListener("pagehide",()=>{if(!$("friendBox").hidden)consumed();});
+  window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
 }
-if(location.hash.startsWith("#revelar="))recipient();
+async function legacyRecipient(){
+  hide("organizer");$("recipient").hidden=false;
+  try{
+    const data=await openLink(location.hash.slice("#revelar=".length));showDetails(data);
+    $("revealInfo").textContent="Link antigo: foi criado antes da proteção de uso único. Solicite um novo sorteio para usar a proteção.";
+    $("reveal").disabled=false;
+    $("reveal").addEventListener("click",()=>{$("friendName").textContent=data.friend;hide("reveal");hide("revealInfo");$("friendBox").querySelector("p:last-child").textContent="Este link antigo não possui bloqueio de uso único."; $("friendBox").hidden=false;});
+  }catch{unavailable(Error("Este link não é válido ou está incompleto."));}
+}
+if(location.hash.startsWith("#presente="))recipient();
+else if(location.hash.startsWith("#revelar="))legacyRecipient();
